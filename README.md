@@ -14,6 +14,8 @@ To publish: in the repo, Settings > Pages > Source: GitHub Actions. The workflow
 | `src/data.js` | Where data comes from, and the caching that keeps within each source's limits |
 | `src/solar.js` | Solar system view |
 | `src/sky.js` | Sky view, phone compass and tilt |
+| `src/hud.js` | Movable, collapsible windows and the saved layout |
+| `src/backdrop.js` | Star field and Milky Way |
 | `src/passes.js` | When a satellite is visible from where you are |
 | `src/catalog.js` | The searchable database and its facts |
 | `src/main.js` | Globe, tapping, panels, switching views |

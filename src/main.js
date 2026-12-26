@@ -5,9 +5,10 @@ import {GROUPS,loadGroup,loadLaunches,loadPaths,loadNasa,photos} from './data.js
 import {RE,makeSat,at,toScene,telemetry,sunDir,gstime,about,orbitType} from './sats.js';
 import {$,el,rows,store,dir,far,light,labels} from './dom.js';
 import {solarView,where,AU} from './solar.js';import {skyView,look,lookSat,SKYBODIES} from './sky.js';import {passes} from './passes.js';
-import {SOLAR,PROBES,ROVERS,ALL,FILTERS,SKY} from './catalog.js';
+import {SOLAR,PROBES,ROVERS,ALL,FILTERS} from './catalog.js';
+import {backdrop,showStars} from './backdrop.js';import * as hud from './hud.js';
 import DAY from '../assets/day.jpg';import NIGHT from '../assets/night.jpg';
-const wide=()=>innerWidth>=800,ISS=25544;
+const wide=()=>!hud.small(),ISS=25544;
 /* clock */
 let speed=1,base=Date.now(),wall=performance.now(),shifted=false;const now=()=>base+(performance.now()-wall)*speed;
 let view='earth',loc=store.get('loc'),sel=null,launch=null,obj=null,launches=[],nasa=null;
@@ -27,12 +28,7 @@ const earth=new T.Mesh(new T.SphereGeometry(1,96,64),new T.ShaderMaterial({unifo
  gl_FragColor=vec4(c+vec3(.16,.34,.62)*rim*(.15+.85*k),1.);
  #include <colorspace_fragment>
  }`}));scene.add(earth);
-{ // real star positions, so the backdrop is the actual sky
- const S=SKY.stars,n=S.length/3,p=new Float32Array(n*3),c=new Float32Array(n*3);
- for(let i=0;i<n;i++){const a=S[i*3]*Math.PI/180,d=S[i*3+1]*Math.PI/180,b=Math.min(1,.95-S[i*3+2]*.13);
-  toScene({x:Math.cos(d)*Math.cos(a),y:Math.cos(d)*Math.sin(a),z:Math.sin(d)},p,i*3,150);c.fill(b,i*3,i*3+3)}
- const g=new T.BufferGeometry;g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3));
- scene.add(new T.Points(g,new T.PointsMaterial({size:1.7,sizeAttenuation:false,vertexColors:true})))}
+const stars=backdrop(R);stars.rotation.x=-Math.PI/2;scene.add(stars); // the actual sky behind the Earth
 /* satellites: position + velocity go to the GPU, which glides them between updates */
 const groups=GROUPS.map(g=>({...g,sats:null,busy:false}));let shown=[],stamp=0,pos=new Float32Array(0),vel=pos,ok=[];
 const satU={dt:{value:0},px:{value:R.getPixelRatio()}},satGeo=new T.BufferGeometry;
@@ -49,7 +45,7 @@ function rebuild(){const seen=new Set;shown=[];for(const g of groups)if(g.on&&g.
  const n=shown.length;pos=new Float32Array(n*3);vel=new Float32Array(n*3);const col=new Float32Array(n*3),size=new Float32Array(n);
  shown.forEach((s,i)=>{color(s).toArray(col,i*3);size[i]=s.id===ISS?12:n>2000?3.5:6});
  satGeo.setAttribute('position',new T.BufferAttribute(pos,3));satGeo.setAttribute('vel',new T.BufferAttribute(vel,3));satGeo.setAttribute('col',new T.BufferAttribute(col,3));satGeo.setAttribute('size',new T.BufferAttribute(size,1));satGeo.setDrawRange(0,n);
- stamp=0;orbitAt=0;sky.refresh();renderList();if(tab==='pass')renderPasses()}
+ stamp=0;orbitAt=0;sky.refresh();renderList();if(hud.isOpen('pass'))renderPasses()}
 function step(t){const d=new Date(t);ok=shown.map((s,i)=>{const r=at(s,d);if(!r){pos.fill(0,i*3,i*3+3);vel.fill(0,i*3,i*3+3);return false}toScene(r.position,pos,i*3);toScene(r.velocity,vel,i*3);return true});
  if(shown.length){satGeo.attributes.position.needsUpdate=satGeo.attributes.vel.needsUpdate=true}stamp=t}
 function loop(s,t,n=160){const o=new Float32Array(n*3);for(let i=0;i<n;i++){const r=at(s,new Date(t+s.period*6e4*i/n));if(!r)return null;toScene(r.position,o,i*3)}return o}
@@ -76,13 +72,13 @@ const SPEEDS={earth:[[1,'Live'],[60,'60×'],[600,'600×']],space:[[1,'Live'],[86
 function setSpeed(s,t){base=t??(s===1?Date.now():now());wall=performance.now();speed=s;shifted=t!=null;stamp=orbitAt=0;sky.refresh();timeUI()}
 function timeUI(){$('#time').replaceChildren(...SPEEDS[view].map(([s,t])=>{const b=el('button',{textContent:t,onclick:()=>setSpeed(s)});b.setAttribute('aria-pressed',speed===s&&!shifted);return b}))}
 function setView(v,move=true){if(view==='sky'&&v!=='sky')sky.stop();view=v;ctl.enabled=v==='earth';solar.ctl.enabled=v==='space';labels($('#tags'),[]);
- document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#ring').hidden=v!=='sky'||!loc;$('#feed').hidden=v!=='earth';$('#aim').hidden=true;
+ document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#t-ctx').hidden=v==='earth';hud.setView(v,!!(sel||obj||launch));hud.title('ctx',v==='sky'?'My sky':'Solar system');$('#ring').hidden=v!=='sky'||!loc;$('#feed').hidden=v!=='earth';$('#facing').hidden=v!=='sky'||!loc;$('#aim').hidden=true;
  if(speed!==1&&!SPEEDS[v].some(x=>x[0]===speed))setSpeed(1);else if(v!=='sky'&&shifted)setSpeed(1);timeUI();resize();renderCtx();
- if(move&&v==='space'){if(!obj)solar.go('Sun',6.5);if(tab!=='explore')setTab('explore',true)}if(move&&v==='sky'&&tab!=='explore')setTab('explore',true);if(move&&v==='sky'&&!obj&&!sel){const m=loc&&SKYBODIES.map(o=>look(o,loc,new Date(now()))).filter(l=>l?.el>12)[0];if(m)sky.point(m.az,m.el);else sky.point(180,30)}}
+ if(v==='sky')motion();if(move&&v==='space'&&!obj)solar.go('Sun',6.5);if(move&&v==='sky'&&!obj&&!sel){const m=loc&&SKYBODIES.map(o=>look(o,loc,new Date(now()))).filter(l=>l?.el>12)[0];if(m)sky.point(m.az,m.el);else sky.point(180,30)}}
 document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{if(b.dataset.v!==view){clear();setView(b.dataset.v)}else if(view==='space')solar.go('Sun',6.5)});
-function resize(){const w=innerWidth,h=innerHeight,clean=document.body.classList.contains('clean'),min=$('#panel').classList.contains('min');R.setSize(w,h,false);cam.aspect=w/h;
- const ph=clean||wide()?0:min?86:h*.46,ox=!clean&&wide()?190:0,oy=ph/2;cam.setViewOffset(w,h,ox,oy,w,h);cam.updateProjectionMatrix();solar.size(w,h,ox,oy);sky.size(w,h,ox,oy,w/2-ox,h/2-oy);
- const s=document.documentElement.style;s.setProperty('--ph',ph+'px');s.setProperty('--cx',w/2-ox+'px');s.setProperty('--cy',h/2-oy+'px')}
+function resize(){const w=innerWidth,h=innerHeight,clean=document.body.classList.contains('clean');R.setSize(w,h,false);cam.aspect=w/h;
+ const ph=clean?0:hud.covered(),oy=ph/2;cam.setViewOffset(w,h,0,oy,w,h);cam.updateProjectionMatrix();solar.size(w,h,0,oy);sky.size(w,h,0,oy,w/2,h/2-oy);
+ const s=document.documentElement.style;s.setProperty('--cx',w/2+'px');s.setProperty('--cy',h/2-oy+'px')}
 addEventListener('resize',resize);
 const clean=on=>{document.body.classList.toggle('clean',on);$('#show').hidden=!on;resize();(on?$('#show'):$('#hide')).focus({preventScroll:true})};
 $('#hide').onclick=()=>clean(true);$('#show').onclick=()=>clean(false);addEventListener('keydown',e=>{if(e.key==='Escape')clean(!document.body.classList.contains('clean'))});
@@ -100,18 +96,17 @@ C.addEventListener('pointerup',e=>{ptr.delete(e.pointerId);if(!down||Math.hypot(
  shown.forEach((s,i)=>ok[i]&&test(at3(i),()=>pickSat(s,false),s.id===ISS?6:0));pick&&pick()});
 /* details */
 const btn=(t,f,main)=>el('button',{className:'btn'+(main?' main':''),textContent:t,onclick:f});
-function show(title,sub,...k){const D=$('#detail');D.replaceChildren(el('div',{className:'top'},el('h2',{textContent:title}),el('button',{className:'x',textContent:'Close',onclick:clear})),el('p',{className:'sub',textContent:sub}),...k.filter(Boolean));D.hidden=false;
- if(document.body.classList.contains('clean'))return;const p=$('#panel');if(p.classList.contains('min'))$('#grip').click();p.scrollTop=0}
-function clear(){sel=launch=obj=null;sky.find(null);$('#detail').hidden=true;orbitAt=0}
+function show(title,sub,...k){$('#detail').replaceChildren(el('p',{className:'sub',textContent:sub}),...k.filter(Boolean));hud.title('detail',title);if(!document.body.classList.contains('clean'))hud.open('detail')}
+function clear(){sel=launch=obj=null;sky.find(null);hud.open('detail',false);orbitAt=0}
 const km=n=>Math.round(n).toLocaleString()+' km',mi=n=>Math.round(n*.621371).toLocaleString()+' mi';
 const live=t=>({Altitude:mi(t.alt)+' ('+km(t.alt)+')',Speed:Math.round(t.speed*2236.936).toLocaleString()+' mph','Over':`${Math.abs(t.lat).toFixed(1)}° ${t.lat<0?'S':'N'}, ${Math.abs(t.lon).toFixed(1)}° ${t.lon<0?'W':'E'}`});
 const inSky=l=>!l?'':l.el<0?'Below the horizon':`${l.el>75?'Nearly overhead':Math.round(l.el)+'° up'}, ${dir(l.az)}`;
 function gallery(q){const g=el('div',{className:'pics'}),w=el('div',{hidden:true},el('p',{className:'sub',textContent:'NASA photos'}),g);photos(q).then(p=>{if(p.length){w.hidden=false;g.append(...p.map(pic))}});return w}
 const pic=x=>{const a=el('a',{href:x.l,target:'_blank',rel:'noopener'},el('img',{src:x.s,alt:x.t||'',loading:'lazy',referrerPolicy:'no-referrer'}));a.firstChild.onerror=()=>a.remove();return a};
-function findSky(o){if(!loc){obj=o.rec?null:o;setTab('explore',true);setView('sky',false);return}setView('sky',false);const l=where2(o);if(l)sky.point(l.az,Math.max(-20,l.el));sky.find(o)}
+function findSky(o){if(!loc){obj=o.rec?null:o;setView('sky',false);hud.open('ctx');return}setView('sky',false);const l=where2(o);if(l)sky.point(l.az,Math.max(-20,l.el));sky.find(o)}
 function pickSat(s,move=true){launch=obj=null;sel=s;orbitAt=0;const t=telemetry(s,new Date(now()));if(!t)return show(s.name,'No current position. It may have re-entered.');
  const p=s.period,per=p<200?Math.round(p)+' minutes':(p/60).toFixed(1)+' hours';
- show(s.name,`${orbitType(t.alt)}, catalog number ${s.id}`,el('p',{textContent:about(s)}),el('div',{className:'btns'},view!=='sky'?btn('Find in my sky',()=>{findSky(s)}):btn('See on the globe',()=>{setView('earth',false);pickSat(s)}),p<200?btn('When can I see it?',()=>{passSat=s.id;setTab('pass')}):null),
+ show(s.name,`${orbitType(t.alt)}, catalog number ${s.id}`,el('p',{textContent:about(s)}),el('div',{className:'btns'},view!=='sky'?btn('Find in my sky',()=>{findSky(s)}):btn('See on the globe',()=>{setView('earth',false);pickSat(s)}),p<200?btn('When can I see it?',()=>{passSat=s.id;hud.open('pass')}):null),
   rows({...live(t),'In your sky':loc?inSky(where2(s)):'','One lap':per,'Orbit tilt':s.inc.toFixed(1)+'°','Launched in':s.intl?.slice(0,4)||'Unknown'}));
  if(view==='sky')sky.find(s);if(move){if(view==='space')setView('earth',false);if(view==='earth'){const r=at(s,new Date(now())),o=[0,0,0];toScene(r.position,o,0);aimAt(new T.Vector3(...o))}else findSky(s)}}
 const inSolar=o=>SOLAR.includes(o)||PROBES.includes(o)||ROVERS.includes(o),hasSky=o=>SKYBODIES.includes(o)||o.ra!=null;
@@ -130,18 +125,22 @@ const count=l=>{if(l.prec>2)return '';let s=Math.floor((new Date(l.net)-Date.now
 function pickLaunch(l){sel=obj=null;launch=l;orbitAt=0;if(view!=='earth')setView('earth',false);pads.visible=true;show(l.mission||l.name,`${l.who}, ${l.rocket}`,el('p',{className:'cd',id:'cd',textContent:count(l)}),el('p',{textContent:l.desc}),rows({'Your time':when(l),Status:l.status,'Going to':l.orbit||'Not published','Launch pad':[l.pad,l.loc].filter(x=>x&&x!=='Unknown Pad').join(', ')}));
  if(l.lat!=null)aimAt(earth.localToWorld(ground(l.lat,l.lon)))}
 /* where you are */
-function setLoc(l){loc=l;store.set('loc',l);sky.refresh();$('#ring').hidden=view!=='sky'||!l;renderCtx();if(tab==='pass')renderPasses();if(obj&&view==='sky')findSky(obj)}
+function setLoc(l){loc=l;store.set('loc',l);sky.refresh();$('#ring').hidden=view!=='sky'||!l;renderCtx();if(hud.isOpen('pass'))renderPasses();if(view==='sky')motion();if(obj&&view==='sky')findSky(obj)}
 function locBox(why){const m=el('p',{className:'note'}),a=el('input',{placeholder:'Latitude',inputMode:'text'}),b=el('input',{placeholder:'Longitude',inputMode:'text'});a.setAttribute('aria-label','Latitude');b.setAttribute('aria-label','Longitude');
  return el('div',{},el('p',{textContent:why}),el('div',{className:'btns'},btn('Use my location',()=>{m.textContent='Finding you';if(!navigator.geolocation)return m.textContent='This browser can\u2019t share a location. Enter it below.';navigator.geolocation.getCurrentPosition(p=>setLoc({lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3)}),()=>m.textContent='Location is blocked. Allow it in your browser\u2019s site settings, or enter it below.',{timeout:15000})},true)),
   el('div',{className:'loc'},a,b,btn('Set',()=>{const x=parseFloat(a.value),y=parseFloat(b.value);if(Math.abs(x)<=90&&Math.abs(y)<=180)setLoc({lat:x,lon:y});else m.textContent='Enter numbers like 40.71 and -74.01.'})),m,el('p',{className:'note',textContent:'It stays on this device.'}))}
 const locLine=()=>el('p',{className:'note'},`For ${Math.abs(loc.lat).toFixed(2)}° ${loc.lat<0?'S':'N'}, ${Math.abs(loc.lon).toFixed(2)}° ${loc.lon<0?'W':'E'}. `,el('button',{textContent:'Change',style:'color:var(--iss);text-decoration:underline',onclick:()=>setLoc(null)}));
 /* panel section that belongs to the current view */
-let skyMsg='';
-function renderCtx(){const c=$('#ctx');c.hidden=view==='earth'||tab!=='explore';if(c.hidden)return;
- if(view==='space'){const g=(t,f)=>btn(t,()=>{clear();f()});return c.replaceChildren(el('div',{className:'btns',style:'margin:0'},g('Inner planets',()=>solar.go('Sun',6.5)),g('Outer planets',()=>solar.go('Sun',130)),g('Voyagers',()=>solar.go('Sun',1050)),g('Mars rovers',()=>{solar.go('perseverance')})),el('p',{className:'note',textContent:'Distances and sizes are to scale. Pinch to zoom, tap anything to fly to it.'}))}
+const MOTION={ok:'Following your device. If things look shifted, drag sideways to line them up.',gyro:'Following your device. It has no working compass, so drag sideways once to line the sky up with something you know, like the Moon.',
+ none:'No motion signal is reaching this page, so drag the sky to look around. In Chrome, tap the icon left of the web address, open Permissions, allow Motion sensors, then tap the button again.',denied:'Motion access is blocked. Allow it in your browser\u2019s site settings, then tap the button again.',wait:'Checking for motion sensors',off:'Drag the sky to look around.'};let mo='off';
+async function motion(tap){if(!loc||sky.follow)return;if(!tap&&(!matchMedia('(any-pointer:coarse)').matches||typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission))return; // iPads only allow this after a tap
+ mo='wait';renderCtx();mo=await sky.start(loc);if(view!=='sky')sky.stop();renderCtx()}
+const check=(t,on,f)=>{const i=el('input',{type:'checkbox',checked:on,onchange:()=>f(i.checked)});return el('label',{className:'chk'},i,t)};
+function renderCtx(){const c=$('#ctx');if(view==='earth')return;
+ if(view==='space'){const g=(t,f)=>btn(t,()=>{clear();f()});return c.replaceChildren(el('div',{className:'btns',style:'margin:0'},g('Inner planets',()=>solar.go('Sun',6.5)),g('Outer planets',()=>solar.go('Sun',130)),g('Voyagers',()=>solar.go('Sun',1050)),g('Mars rovers',()=>{solar.go('perseverance')})),check('Enlarge planets',solar.big,v=>{solar.big=v;hud.setOff('big',!v)}),el('p',{className:'note',textContent:'Distances are real. Planets are drawn larger than life so you can see them; untick the box for true size. Tap one to fly to it.'}))}
  if(!loc)return c.replaceChildren(locBox('To show your sky, Skywatch needs to know where you are.'));
  const d=new Date(now()),up=SKYBODIES.filter(o=>o.id!=='Pluto').map(o=>[o,look(o,loc,d)]).filter(x=>x[1].el>3).sort((a,b)=>b[1].el-a[1].el);
- c.replaceChildren(el('div',{className:'btns',style:'margin:0'},btn(sky.follow?'Stop following':'Follow my phone',async()=>{if(sky.follow){sky.stop();skyMsg=''}else{const r=await sky.start(loc);skyMsg=r==='ok'?'Hold your phone up to the sky. If things look shifted, drag sideways to line them up with something you can see.':r==='denied'?'Motion access is blocked. Allow it in your browser\u2019s site settings.':'No compass found here. Drag the sky to look around.';if(r==='ok'&&!wide())clean(true)}renderCtx()},!sky.follow),btn('Constellations on/off',()=>sky.toggleLines())),skyMsg?el('p',{textContent:skyMsg}):'',
+ c.replaceChildren(el('div',{className:'btns',style:'margin:0'},btn(sky.follow?'Stop following':'Move with my device',()=>{if(sky.follow){sky.stop();mo='off';renderCtx()}else motion(true)},!sky.follow)),el('p',{textContent:MOTION[mo]}),
   el('h3',{textContent:'Up now'}),up.length?el('ul',{},...up.map(([o,l])=>el('li',{},el('button',{onclick:()=>pickObj(o)},el('span',{textContent:o.name}),el('small',{textContent:inSky(l)}))))):el('p',{textContent:'No planets are up right now.'}),locLine())}
 /* passes */
 let passSat=ISS,passJob=0;
@@ -152,7 +151,7 @@ function renderPasses(){const s=$('#pass');if(!loc)return s.replaceChildren(locB
  setTimeout(()=>{if(job!==passJob)return;const p=passes(sat,loc,new Date);note.textContent=p.length?'Next 7 days. You can see it with just your eyes, as a bright steady dot.':'No visible passes in the next 7 days. That is normal, they come in runs. Check again in a few days.';
   if(passSat!==ISS&&p.length)note.textContent='Next 7 days, when it is sunlit and your sky is dark. Fainter ones may need binoculars.';
   const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-  ul.replaceChildren(...p.map(x=>el('li',{},el('button',{style:'display:block',onclick:()=>{sky.stop();setView('sky',false);setSpeed(1,x.start.t);pickSat(sat,false);sky.find(sat)}},el('span',{className:'n',style:'display:flex;justify-content:space-between;font-weight:500'},el('span',{textContent:new Date(x.start.t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+', '+tm(x.start.t)}),el('span',{className:'cd',textContent:x.max.el>=60?'High':x.max.el>=35?'Good':'Low'})),el('span',{className:'sub',textContent:`From ${dir(x.start.az)} to ${dir(x.end.az)}, up to ${Math.round(x.max.el)}°, ${Math.max(1,Math.round((x.end.t-x.start.t)/6e4))} min`})))))},30)}
+  ul.replaceChildren(...p.map(x=>el('li',{},el('button',{style:'display:block',onclick:()=>{setView('sky',false);sky.stop();mo='off';setSpeed(1,x.start.t);pickSat(sat,false);sky.find(sat);renderCtx()}},el('span',{className:'n',style:'display:flex;justify-content:space-between;font-weight:500'},el('span',{textContent:new Date(x.start.t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+', '+tm(x.start.t)}),el('span',{className:'cd',textContent:x.max.el>=60?'High':x.max.el>=35?'Good':'Low'})),el('span',{className:'sub',textContent:`From ${dir(x.start.az)} to ${dir(x.end.az)}, up to ${Math.round(x.max.el)}°, ${Math.max(1,Math.round((x.end.t-x.start.t)/6e4))} min`})))))},30)}
 /* lists */
 function renderList(){const q=$('#q').value.trim().toLowerCase(),m=shown.filter(s=>!q||s.name.toLowerCase().includes(q)||String(s.id)===q).sort((a,b)=>(b.id===ISS)-(a.id===ISS)||a.name.localeCompare(b.name));
  $('#count').textContent=q?`${m.length.toLocaleString()} found`:`${shown.length.toLocaleString()} on the globe`+(m.length>80?', first 80 listed':'');if(q&&!m.length)$('#count').textContent='Nothing by that name in the groups you have on.';
@@ -170,12 +169,14 @@ async function renderNasa(){const s=$('#nasa');if(s.childElementCount)return;s.a
  const day=el('div',{},el('h3',{textContent:'Picture of the day'}),el('p',{className:'note',textContent:'Loading'}));k.push(day);n.today.then(a=>{if(!a)return day.lastChild.replaceWith(el('p',{className:'note'},'NASA\u2019s picture service isn\u2019t answering right now. ',el('a',{href:'https://apod.nasa.gov/',target:'_blank',rel:'noopener',textContent:'Open the page'})));const yt=a.type==='video';day.replaceChildren(el('h3',{textContent:'Picture of the day'}),a.type==='image'||a.thumb?el('a',{href:yt?a.url:'https://apod.nasa.gov/apod/ap'+a.date.slice(2).replaceAll('-','')+'.html',target:'_blank',rel:'noopener'},el('img',{className:'hero',src:yt?a.thumb:a.url,alt:a.title,loading:'lazy'})):el('p',{},el('a',{href:'https://apod.nasa.gov/',target:'_blank',rel:'noopener',textContent:'Watch today\u2019s video'})),el('p',{style:'font-weight:500',textContent:a.title}),el('p',{className:'sub',textContent:a.by?'Credit: '+a.by.trim():'NASA'}),el('p',{textContent:a.text}))});
  for(const r of ROVERS.filter(r=>r.live)){const p=n.photos?.[r.id];if(p?.length)k.push(el('h3',{textContent:`Newest from ${r.name}`}),el('p',{className:'sub',textContent:`Raw camera photos, Mars day ${p[0].sol.toLocaleString()}`}),el('div',{className:'pics'},...p.map(x=>pic({...x,t:x.cam}))))}
  const q=el('input',{type:'search',placeholder:'Search NASA\u2019s photo library'}),g=el('div',{className:'pics'}),m=el('p',{className:'note'});q.setAttribute('aria-label','Search NASA photos');q.onchange=async()=>{if(!q.value.trim())return;m.textContent='Searching';const p=await photos(q.value.trim());m.textContent=p.length?'':'Nothing found.';g.replaceChildren(...p.map(pic))};k.push(el('h3',{textContent:'Photo library'}),q,m,g);s.replaceChildren(...k)}
-/* tabs */
-const TABS={sat:'Satellites',pass:'Passes',launch:'Launches',explore:'Explore',nasa:'NASA'};let tab='sat';
-$('#panel nav').append(...Object.entries(TABS).map(([k,t])=>{const b=el('button',{id:'t-'+k,textContent:t,onclick:()=>setTab(k)});b.setAttribute('role','tab');b.setAttribute('aria-controls',k);return b}));
-function setTab(k,keep){tab=k;for(const x in TABS){$('#'+x).hidden=x!==k;$('#'+x).setAttribute('aria-labelledby','t-'+x);$('#t-'+x).setAttribute('aria-selected',x===k)}pads.visible=k==='launch';if(!keep){clear();if($('#panel').classList.contains('min'))$('#grip').click();$('#panel').scrollTop=0}
- if((k==='sat'||k==='launch')&&view==='space')setView('earth',false);renderCtx();if(k==='pass')renderPasses();if(k==='explore')renderExplore();if(k==='nasa')renderNasa()}
-$('#grip').onclick=()=>{const m=$('#panel').classList.toggle('min');$('#grip').setAttribute('aria-expanded',!m);$('#grip').setAttribute('aria-label',m?'Show panel':'Hide panel');resize()};
+/* windows: choose what is on screen */
+const WIN={ctx:'Controls',sat:'Satellites',pass:'Passes',launch:'Launches',explore:'Explore',nasa:'NASA',screen:'Screen'};
+hud.add('detail','Details',$('#detail'),{closed:()=>clear()});for(const k in WIN)hud.add(k,WIN[k],$('#'+k));
+$('#tools').append(...Object.entries(WIN).map(([k,t])=>el('button',{id:'t-'+k,textContent:t,onclick:()=>hud.toggle(k)})));$('#t-ctx').hidden=true;
+const LAYERS={clock:['Clock',v=>$('header').hidden=!v],time:['Time speed',v=>$('#time').hidden=!v],names:['Names',v=>$('#tags').style.display=v?'':'none'],orbits:['Orbit lines',v=>{orbits.visible=v;solar.lines=v}],stars:['Stars and Milky Way',v=>showStars(v)],lines:['Constellation lines',v=>sky.lines=v]};
+$('#screen').append(el('p',{className:'note',textContent:'Choose what shows. Drag any window by its title, resize it from the corner.'}),...Object.entries(LAYERS).map(([k,[t,f]])=>{const on=!hud.off(k);f(on);return check(t,on,v=>{hud.setOff(k,!v);f(v)})}),el('div',{className:'btns'},btn('Reset layout',()=>hud.reset())));
+solar.big=!hud.off('big');hud.floater($('header'),'clock');hud.floater($('#time'),'time');
+function changed(k,on){for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x));pads.visible=hud.isOpen('launch')||!!launch;if(on){if(k==='pass')renderPasses();if(k==='explore')renderExplore();if(k==='nasa')renderNasa();if(k==='ctx')renderCtx()}}
 /* feeds */
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<2?'just now':m<90?m+' min ago':m<2880?Math.round(m/60)+' hours ago':Math.round(m/1440)+' days ago'};
 function feed(){const g=groups.filter(g=>g.on&&g.sats),bad=groups.find(g=>g.fail),f=$('#feed'),saved=g.some(x=>x.from==='saved');if(bad&&!saved)return f.textContent=`Couldn’t load ${bad.name}. Tap it to try again.`;if(!g.length)return f.textContent=groups.some(x=>x.busy)?'Loading orbits':'Pick a group to show';
@@ -194,7 +195,7 @@ function drawEarth(t,d){if(Math.abs(t-stamp)>(speed>1?3e4:2e3))step(t);satU.dt.v
  const o=[],i=shown.findIndex(s=>s.id===ISS),j=sel?shown.indexOf(sel):-1;if(j>=0&&sel.id!==ISS)o.push({t:sel.name,p:screen(at3(j))});if(i>=0&&ok[i])o.push({t:'ISS',p:screen(at3(i)),k:'hot'});
  if(launch&&launch.lat!=null)o.unshift({t:launch.pad==='Unknown Pad'?launch.loc.split(',')[0]:launch.pad||launch.loc,p:screen(earth.localToWorld(ground(launch.lat,launch.lon)))});
  labels($('#tags'),o);R.render(scene,cam)}
-function drawSky(d){const s=sky.frame(loc,d,speed),a=$('#aim');if(!s)return a.hidden=true;const g=s.guide,b=s.best;a.hidden=!g&&!b;
+function drawSky(d){const s=sky.frame(loc,d,speed),a=$('#aim');if(!s)return a.hidden=true;const g=s.guide,b=s.best;a.hidden=!g&&!b;$('#facing').textContent=`${dir(s.view.az)}, ${Math.round(s.view.el)}° ${s.view.el<0?'below':'up'}`.replace('-','');
  if(g&&!g.on){a.replaceChildren(g.turn==null?'':el('i',{style:`transform:rotate(${-g.turn}rad)`}),g.name,el('small',{textContent:g.el<0?'Below the horizon right now':g.turn==null?'On screen':'Follow the arrow'}))}
  else if(b){const n=b.o.id===ISS?'International Space Station':b.o.name;if(a.dataset.n!==n||g){a.dataset.n=n;a.replaceChildren(n,el('small',{textContent:b.sat?'Satellite':b.o.kind}))}return}a.dataset.n=''}
 let sec=0;function frame(pt){requestAnimationFrame(frame);if($('#no3d')&&pt-sec<1000)return;const t=now(),d=new Date(t);
@@ -204,7 +205,7 @@ let sec=0;function frame(pt){requestAnimationFrame(frame);if($('#no3d')&&pt-sec<
   if(sel){const x=telemetry(sel,d);if(x)set({...live(x),'In your sky':loc?inSky(where2(sel)):''})}if(obj)set(objLive(obj));
   launches.forEach(l=>{if(l.t){const c=count(l);if(l.t.textContent!==c)l.t.textContent=c}});if(launch&&$('#cd'))$('#cd').textContent=count(launch)}}
 /* start: open on the ISS */
-cam.position.set(0,2,wide()?4.6:7.4);chips();setTab('sat',true);timeUI();resize();requestAnimationFrame(frame);
+cam.position.set(0,2,wide()?4.6:7.4);chips();hud.start({layout(){resize();for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x))},changed});timeUI();resize();requestAnimationFrame(frame);
 Promise.all(groups.filter(g=>g.on).map(g=>turn(g,true))).then(()=>{const s=shown.find(x=>x.id===ISS),r=s&&at(s,new Date(now()));if(r&&view==='earth'){const o=[0,0,0];toScene(r.position,o,0);aimAt(new T.Vector3(...o));fly.d=wide()?4.6:7.4}});
 getLaunches();setInterval(()=>{getLaunches();feed()},12e5);
 loadNasa().then(n=>{nasa=n;for(const r of ROVERS){const x=n.rovers?.[r.id];if(x)Object.assign(r,x)}});
