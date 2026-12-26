@@ -15,7 +15,9 @@ jobs:
         with: {node-version: 22, cache: npm}
       - run: npm ci && npm run build
       - run: npm run data
-        env: {SITE_URL: 'https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/'}
+        env:
+          SITE_URL: 'https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/'
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with: {path: dist}
       - id: d

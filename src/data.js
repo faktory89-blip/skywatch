@@ -37,3 +37,10 @@ export async function loadLaunches(){
  // free tier: 15 calls an hour, so a 20 minute cache keeps well inside it
  const d=await load('launches',HOUR/3,['https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=30&mode=normal&hide_recent_previous=true&format=json',...(hosted?['data/launches.json']:[])],x=>{try{return Array.isArray(JSON.parse(x).results)}catch{return false}});
  return d?{list:JSON.parse(d.text).results.map(slim),at:d.at,from:d.from}:{list:LAUNCHES,at:+new Date(SAVED_AT),from:'saved'}}
+
+const site=async f=>{if(!hosted)return null;try{const r=await fetch('data/'+f);return r.ok?await r.json():null}catch{return null}};
+export const loadPaths=()=>site('probes.json');
+let nasa;export const loadNasa=()=>nasa??=site('nasa.json').then(async n=>{n=n||{};
+ if(!n.apod)try{const a=await(await fetch('https://api.nasa.gov/planetary/apod?thumbs=true&api_key=DEMO_KEY')).json();if(a.url)n.apod={title:a.title,date:a.date,url:a.url,type:a.media_type,thumb:a.thumbnail_url,text:a.explanation,by:a.copyright}}catch{}
+ n.live??=[{id:'1NnJYU17ulc',title:'Live High-Definition Views from the International Space Station'},{id:'-7rurBIgjgw',title:'Live Video from the International Space Station'}];return n});
+const pics={};export const photos=q=>pics[q]??=fetch('https://images-api.nasa.gov/search?media_type=image&page_size=6&q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>j.collection.items.map(i=>({t:i.data[0].title,s:(i.links?.find(l=>/~(thumb|small)/.test(l.href))||i.links?.[0])?.href?.replace('http:','https:'),l:'https://images.nasa.gov/details/'+encodeURIComponent(i.data[0].nasa_id)})).filter(x=>x.s)).catch(()=>{delete pics[q];return []});

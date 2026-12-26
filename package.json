@@ -14,7 +14,9 @@
   "dependencies": {
     "@fontsource/barlow": "^6.0.0",
     "@fontsource/barlow-condensed": "^6.0.0",
+    "astronomy-engine": "^2.1.19",
     "esbuild": "^0.28.2",
+    "geomagnetism": "^0.2.0",
     "satellite.js": "^7.2.0",
     "three": "^0.188.0"
   }
