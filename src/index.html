@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skywatch</title><meta name="theme-color" content="#0a0f1a"><meta name="description" content="Live satellites, the ISS and upcoming rocket launches."><!--CSS--></head><body>
+<canvas id="gl" aria-label="Globe with live satellites"></canvas><div id="tags"></div>
+<header><h1>Skywatch</h1><p id="clock"></p><p id="feed" role="status">Loading orbits</p></header>
+<div id="time" role="group" aria-label="Time speed"><button data-s="1" aria-pressed="true">Live</button><button data-s="60" aria-pressed="false">60×</button><button data-s="600" aria-pressed="false">600×</button></div>
+<main id="panel"><button id="grip" aria-label="Hide panel" aria-expanded="true"><i></i></button>
+<nav role="tablist"><button role="tab" id="t-sat" aria-controls="sat" aria-selected="true">Satellites</button><button role="tab" id="t-launch" aria-controls="launch" aria-selected="false">Launches</button></nav>
+<section id="detail" hidden></section>
+<section id="sat" role="tabpanel" aria-labelledby="t-sat"><div id="groups"></div><input id="q" type="search" placeholder="Search by name or ID" aria-label="Search satellites by name or ID" autocomplete="off"><p id="count"></p><ul id="list"></ul></section>
+<section id="launch" role="tabpanel" aria-labelledby="t-launch" hidden><div class="row"><select id="who" aria-label="Filter by agency or company"></select><a href="https://www.nasa.gov/live" target="_blank" rel="noopener">Watch NASA live</a></div><p id="lnote"></p><ul id="llist"></ul></section>
+</main><!--JS--></body></html>

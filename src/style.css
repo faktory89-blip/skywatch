@@ -1,0 +1,24 @@
+*{box-sizing:border-box;margin:0}:root{color-scheme:dark;--bg:#0a0f1a;--panel:#111827;--line:#263145;--ink:#eee9dc;--dim:#a2adbf;--iss:#ffb547}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:400 16px/1.45 Barlow,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}a{color:var(--iss)}
+:focus-visible{outline:2px solid var(--iss);outline-offset:2px}[hidden]{display:none!important}
+header{position:fixed;left:max(16px,env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));pointer-events:none;text-shadow:0 1px 6px var(--bg)}
+h1,h2{font:600 28px/1.1 "Barlow Condensed",sans-serif}h2{font-size:26px;text-wrap:balance}#clock{font-variant-numeric:tabular-nums}#feed{color:var(--dim);font-size:14px;max-width:210px}
+#time{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#time button{min-width:48px;height:44px;padding:0 10px;font-variant-numeric:tabular-nums}#time [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+#tags span{position:fixed;left:0;top:0;pointer-events:none;font-size:14px;font-weight:500;text-shadow:0 0 4px var(--bg),0 0 4px var(--bg);white-space:nowrap}
+#panel{position:fixed;left:0;right:0;bottom:0;height:46dvh;background:var(--panel);border-top:1px solid var(--line);border-radius:14px 14px 0 0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+#panel.min{height:calc(86px + env(safe-area-inset-bottom));overflow:hidden}
+#grip{display:block;width:100%;height:28px}#grip i{display:block;width:40px;height:4px;border-radius:2px;background:#4a586f;margin:auto}
+nav{display:flex;gap:20px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--line);margin-bottom:12px}
+nav button{height:46px;color:var(--dim);font-weight:500;border-bottom:2px solid transparent;padding:0}nav [aria-selected=true]{color:var(--ink);border-color:var(--iss)}
+#groups{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#groups button{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;color:var(--dim);display:flex;align-items:center;gap:8px}
+#groups b{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--c)}#groups [aria-pressed=true]{color:var(--ink);border-color:#52617b}#groups [aria-pressed=true] b{background:var(--c)}#groups [aria-busy=true]{opacity:.55}
+input,select{width:100%;height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 12px}input::placeholder{color:var(--dim)}
+#count,#lnote{color:var(--dim);font-size:14px;margin:10px 0 2px}ul{list-style:none;padding:0}li button{width:100%;text-align:left;padding:11px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;justify-content:space-between}
+li small,.sub{color:var(--dim);font-size:14px}li small{white-space:nowrap}#llist li button{display:block}#llist .n{display:flex;justify-content:space-between;gap:12px;font-weight:500}#llist time,.cd{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--iss)}
+.row{display:flex;gap:14px;align-items:center}.row select{flex:1;min-width:0}.row a{white-space:nowrap}
+#detail{padding-bottom:16px;margin-bottom:14px;border-bottom:1px solid var(--line)}#detail .top{display:flex;justify-content:space-between;gap:12px;align-items:start}#detail .x{height:44px;padding:0 0 0 12px;color:var(--dim);margin-top:-8px}
+#detail p{margin:6px 0;max-width:62ch}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:12px}dt{color:var(--dim);font-size:14px}dd{margin:0;font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+@media(min-width:800px){#panel,#panel.min{left:auto;top:0;width:380px;height:auto;border:0;border-left:1px solid var(--line);border-radius:0;overflow-y:auto}#grip{display:none}nav{padding-top:8px}#time{right:396px}#feed{max-width:320px}}
