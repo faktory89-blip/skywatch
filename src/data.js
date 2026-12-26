@@ -41,6 +41,7 @@ export async function loadLaunches(){
 const site=async f=>{if(!hosted)return null;try{const r=await fetch('data/'+f);return r.ok?await r.json():null}catch{return null}};
 export const loadPaths=()=>site('probes.json');
 let nasa;export const loadNasa=()=>nasa??=site('nasa.json').then(async n=>{n=n||{};
- if(!n.apod)try{const a=await(await fetch('https://api.nasa.gov/planetary/apod?thumbs=true&api_key=DEMO_KEY')).json();if(a.url)n.apod={title:a.title,date:a.date,url:a.url,type:a.media_type,thumb:a.thumbnail_url,text:a.explanation,by:a.copyright}}catch{}
+ // the picture of the day loads on its own, so an outage there can't hold up anything else
+ n.today=n.apod?Promise.resolve(n.apod):fetch('https://api.nasa.gov/planetary/apod?thumbs=true&api_key=DEMO_KEY',{signal:AbortSignal.timeout(15000)}).then(r=>r.json()).then(a=>a.url?{title:a.title,date:a.date,url:a.url,type:a.media_type,thumb:a.thumbnail_url,text:a.explanation,by:a.copyright}:null).catch(()=>null);
  n.live??=[{id:'1NnJYU17ulc',title:'Live High-Definition Views from the International Space Station'},{id:'-7rurBIgjgw',title:'Live Video from the International Space Station'}];return n});
 const pics={};export const photos=q=>pics[q]??=fetch('https://images-api.nasa.gov/search?media_type=image&page_size=6&q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>j.collection.items.map(i=>({t:i.data[0].title,s:(i.links?.find(l=>/~(thumb|small)/.test(l.href))||i.links?.[0])?.href?.replace('http:','https:'),l:'https://images.nasa.gov/details/'+encodeURIComponent(i.data[0].nasa_id)})).filter(x=>x.s)).catch(()=>{delete pics[q];return []});
