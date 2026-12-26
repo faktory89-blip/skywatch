@@ -10,6 +10,6 @@ const css=face('Barlow',400,'barlow/files/barlow-latin-400-normal.woff2')+face('
 const html=fs.readFileSync('src/index.html','utf8');
 const js=async l=>(await build({...opt,loader:{'.jpg':l},outdir:'dist',assetNames:'assets/[name]',publicPath:''})).outputFiles;
 for(const f of await js('file')){const p=f.path.endsWith('.js')?'dist/app.js':f.path;fs.writeFileSync(p,f.contents)}
-fs.writeFileSync('dist/style.css',css);fs.writeFileSync('dist/index.html',html.replace('<!--CSS-->','<link rel="stylesheet" href="style.css">').replace('<!--JS-->','<script src="app.js"></script>'));
+fs.writeFileSync('dist/style.css',css);fs.writeFileSync('dist/index.html',html.replace('<!--CSS-->',`<link rel="stylesheet" href="style.css?v=${Date.now()}">`).replace('<!--JS-->',`<script src="app.js?v=${Date.now()}"></script>`));
 const one=(await js('dataurl')).find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');
 fs.writeFileSync('skywatch.html',html.replace('<!--CSS-->',()=>`<style>${css}</style>`).replace('<!--JS-->',()=>`<script>${one}</script>`));

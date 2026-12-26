@@ -8,7 +8,10 @@ const wide=()=>innerWidth>=800,ISS=25544;
 /* clock: simulated time runs at 1x, 60x or 600x */
 let speed=1,base=Date.now(),wall=performance.now();const now=()=>base+(performance.now()-wall)*speed;
 /* scene */
-const R=new T.WebGLRenderer({canvas:$('#gl'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0x0a0f1a);
+let R;try{R=new T.WebGLRenderer({canvas:$('#gl'),antialias:true})}catch{ // no 3D graphics: keep the lists, details and countdowns working
+ const f=()=>{};R={domElement:$('#gl'),setPixelRatio:f,getPixelRatio:()=>1,setClearColor:f,setSize:f,render:f};
+ $('#tags').before(el('p',{id:'no3d',textContent:'This browser can\u2019t draw the 3D globe. The satellite and launch lists still work.'}))}
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0x0a0f1a);
 const scene=new T.Scene,cam=new T.PerspectiveCamera(40,1,.05,400),ctl=new OrbitControls(cam,R.domElement);
 Object.assign(ctl,{enablePan:false,enableDamping:true,minDistance:1.35,maxDistance:18,rotateSpeed:.6});
 const tex=u=>{const t=new T.TextureLoader().load(u);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t};
@@ -109,7 +112,7 @@ async function getLaunches(){const d=await loadLaunches();launches=d.list.filter
  padGeo.setAttribute('position',new T.Float32BufferAttribute(launches.filter(l=>l.lat!=null).flatMap(l=>ground(l.lat,l.lon).toArray()),3));renderLaunches()}
 /* labels + loop */
 const tag=el('span',{textContent:'ISS'}),tag2=el('span');tag.style.color='var(--iss)';$('#tags').append(tag,tag2);
-const put=(t,v)=>{const p=v&&screen(v);t.hidden=!p;if(p)t.style.transform=`translate(${p[0]+11}px,${p[1]-11}px)`};
+const put=(t,v)=>{const p=v&&screen(v);t.hidden=!p||!!$('#no3d');if(p)t.style.transform=`translate(${p[0]+11}px,${p[1]-11}px)`};
 let sec=0;function frame(pt){const t=now(),d=new Date(t);if(Math.abs(t-stamp)>(speed>1?3e4:2e3))step(t);satU.dt.value=(t-stamp)/1e3;if(Math.abs(t-orbitAt)>18e5)drawOrbits(t);
  earth.rotation.y=gstime(d);earthU.sun.value.set(...sunDir(d));
  if(fly){fly.t=Math.min(1,fly.t+.02);const L=cam.position.length(),q=new T.Quaternion().setFromUnitVectors(cam.position.clone().normalize(),fly.to),r=new T.Quaternion().slerp(q,.09);cam.position.applyQuaternion(r).setLength(L+(fly.d-L)*.09);if(cam.position.clone().normalize().distanceTo(fly.to)<.004||fly.t>=1)fly=null}
