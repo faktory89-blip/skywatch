@@ -213,9 +213,14 @@ let sec=0,meAt=0;function frame(pt){requestAnimationFrame(frame);if($('#no3d')&&
   const set=o=>{for(const[k,v]of Object.entries(o)){const e=$('#d-'+k.toLowerCase().replace(/\W/g,''));if(e&&e.textContent!==v)e.textContent=v}};
   if(loc&&hud.isOpen('me')&&pt-meAt>1e4){meAt=pt;renderMe()}if(sel){const x=telemetry(sel,d);if(x)set({...live(x),'In your sky':loc?inSky(where2(sel)):''})}if(obj)set(objLive(obj));
   launches.forEach(l=>{if(l.t){const c=count(l);if(l.t.textContent!==c)l.t.textContent=c}});if(launch&&$('#cd'))$('#cd').textContent=count(launch)}}
-/* start: open on the ISS */
+/* start: open on you if we know where you are, otherwise on the ISS */
 cam.position.set(0,2,wide()?4.6:7.4);chips();hud.start({layout(){resize();for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x))},changed});timeUI();resize();requestAnimationFrame(frame);
-Promise.all(groups.filter(g=>g.on).map(g=>turn(g,true))).then(()=>{const s=shown.find(x=>x.id===ISS),r=s&&at(s,new Date(now()));if(r&&view==='earth'){const o=[0,0,0];toScene(r.position,o,0);aimAt(new T.Vector3(...o));fly.d=wide()?4.6:7.4}});
+let touched=false;addEventListener('pointerdown',()=>touched=true,{once:true,capture:true});
+function openOnMe(){if(!loc||view!=='earth')return;earth.rotation.y=gstime(new Date(now()));earth.updateMatrixWorld();fly=null;cam.position.copy(earth.localToWorld(ground(loc.lat,loc.lon))).setLength(2.6)}
+placeMe();openOnMe();
+// if you have already allowed location, refresh it quietly; never ask on opening
+navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')navigator.geolocation.getCurrentPosition(g=>{const l={lat:+g.coords.latitude.toFixed(3),lon:+g.coords.longitude.toFixed(3)};if(loc&&Math.hypot(l.lat-loc.lat,l.lon-loc.lon)<.05)return;setLoc(l);if(!touched)openOnMe()},()=>{},{timeout:15000,maximumAge:6e5})}).catch(()=>{});
+Promise.all(groups.filter(g=>g.on).map(g=>turn(g,true))).then(()=>{const s=shown.find(x=>x.id===ISS),r=s&&at(s,new Date(now()));if(r&&view==='earth'&&!loc&&!touched){const o=[0,0,0];toScene(r.position,o,0);aimAt(new T.Vector3(...o));fly.d=wide()?4.6:7.4}});
 getLaunches();setInterval(()=>{getLaunches();feed()},12e5);
 loadNasa().then(n=>{nasa=n;for(const r of ROVERS){const x=n.rovers?.[r.id];if(x)Object.assign(r,x)}});
 setInterval(()=>groups.forEach(async g=>{if(!g.sats||!g.on)return;const d=await loadGroup(g.id);if(d&&d.at!==g.at){const id=sel?.id;g.sats=d.rows.map(r=>makeSat(r,g.id)).filter(Boolean);g.at=d.at;g.from=d.from;rebuild();if(id)sel=shown.find(s=>s.id===id)||null;feed()}}),36e5);
