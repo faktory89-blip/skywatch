@@ -5,7 +5,7 @@ const DEF={earth:['sat'],space:['ctx'],sky:['ctx']};
 export const small=()=>innerWidth<700;
 const save=()=>store.set(VER,S),opens=()=>S.open[view]??=[...DEF[view]];
 export const isOpen=id=>opens().includes(id)&&!W[id]?.box.hidden;
-const casc=['pass','launch','explore','nasa','screen'];
+const casc=['pass','launch','explore','nasa','me','screen'];
 function place(id){const w=W[id],b=w.box;if(small()){b.style.cssText='z-index:'+(b.style.zIndex||20);return}const ow=Math.min(S.pos[id]?.w||w.w,innerWidth-24),i=casc.indexOf(id)+1;let {x,y,h}=S.pos[id]||{x:id==='detail'?innerWidth-ow-16:16+i*22,y:id==='detail'?72:118+i*30}; // details on the right, everything else on the left
  x=Math.max(8-ow+90,Math.min(x,innerWidth-90));y=Math.max(8,Math.min(y,innerHeight-60));b.style.left=x+'px';b.style.top=y+'px';b.style.width=ow+'px';b.style.height=!S.min[id]&&h?Math.min(h,innerHeight-y-8)+'px':'';b.style.maxHeight=innerHeight-y-76+'px'}
 // drag anything by a handle; small movements still count as taps

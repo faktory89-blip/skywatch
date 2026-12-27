@@ -57,6 +57,14 @@ function drawOrbits(t){orbitAt=t;const pts=[],cols=[],seen=new Set;
 /* launch pads turn with the Earth */
 const padGeo=new T.BufferGeometry,pads=new T.Points(padGeo,new T.PointsMaterial({color:0xff6b4a,size:9*R.getPixelRatio(),sizeAttenuation:false,map:(()=>{const c=el('canvas',{width:32,height:32}),x=c.getContext('2d');x.lineWidth=6;x.strokeStyle='#fff';x.strokeRect(6,6,20,20);return new T.CanvasTexture(c)})(),transparent:true,alphaTest:.3}));pads.frustumCulled=false;pads.visible=false;earth.add(pads);
 const ground=(lat,lon,r=1.004)=>{const a=lat*Math.PI/180,o=lon*Math.PI/180;return new T.Vector3(Math.cos(a)*Math.cos(o)*r,Math.sin(a)*r,-Math.cos(a)*Math.sin(o)*r)};
+/* you: a blue dot that turns with the Earth */
+const meGeo=new T.BufferGeometry,me=new T.Points(meGeo,new T.PointsMaterial({size:20*R.getPixelRatio(),sizeAttenuation:false,map:(()=>{const c=el('canvas',{width:64,height:64}),x=c.getContext('2d'),o=(r,f)=>{x.beginPath();x.arc(32,32,r,0,7);x.fillStyle=f;x.fill()};o(31,'rgba(66,150,255,.35)');o(19,'#fff');o(14,'#2f86ff');const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})(),transparent:true,depthWrite:false}));
+me.frustumCulled=false;me.renderOrder=3;me.visible=false;earth.add(me);let showMe=true;
+function placeMe(){me.visible=!!loc&&showMe;if(loc)meGeo.setAttribute('position',new T.Float32BufferAttribute(ground(loc.lat,loc.lon,1.006).toArray(),3))}
+function flyMe(){if(!loc)return;if(view!=='earth'){clear();setView('earth',false)}earth.rotation.y=gstime(new Date(now()));earth.updateMatrixWorld();aimAt(earth.localToWorld(ground(loc.lat,loc.lon)));fly.d=2.3}
+function renderMe(){const s=$('#me');if(!loc)return s.replaceChildren(locBox('Share your location to see yourself on the globe.'));
+ const d=new Date(now()),iss=shown.find(x=>x.id===ISS),l=iss&&lookSat(iss,loc,d),up=shown.filter(x=>lookSat(x,loc,d)?.el>10).length;
+ s.replaceChildren(rows({'You are at':`${Math.abs(loc.lat).toFixed(2)}° ${loc.lat<0?'S':'N'}, ${Math.abs(loc.lon).toFixed(2)}° ${loc.lon<0?'W':'E'}`,'Above you now':`${up.toLocaleString()} of ${shown.length.toLocaleString()} shown`,'Space station':l?inSky(l):''}),el('div',{className:'btns'},btn('Show me on the globe',flyMe,true),btn('Update location',()=>setLoc(null)),btn('When does the ISS pass?',()=>{passSat=ISS;hud.open('pass')})),el('p',{className:'note',textContent:'Your location stays on this device.'}))}
 /* camera */
 let fly=null;const aimAt=v=>{fly={to:v.clone().normalize(),d:Math.max(3.6,cam.position.length()>8?6:cam.position.length()),t:0}};
 const at3=i=>new T.Vector3(pos[i*3]+vel[i*3]*satU.dt.value,pos[i*3+1]+vel[i*3+1]*satU.dt.value,pos[i*3+2]+vel[i*3+2]*satU.dt.value);
@@ -125,7 +133,7 @@ const count=l=>{if(l.prec>2)return '';let s=Math.floor((new Date(l.net)-Date.now
 function pickLaunch(l){sel=obj=null;launch=l;orbitAt=0;if(view!=='earth')setView('earth',false);pads.visible=true;show(l.mission||l.name,`${l.who}, ${l.rocket}`,el('p',{className:'cd',id:'cd',textContent:count(l)}),el('p',{textContent:l.desc}),rows({'Your time':when(l),Status:l.status,'Going to':l.orbit||'Not published','Launch pad':[l.pad,l.loc].filter(x=>x&&x!=='Unknown Pad').join(', ')}));
  if(l.lat!=null)aimAt(earth.localToWorld(ground(l.lat,l.lon)))}
 /* where you are */
-function setLoc(l){loc=l;store.set('loc',l);sky.refresh();$('#ring').hidden=view!=='sky'||!l;renderCtx();if(hud.isOpen('pass'))renderPasses();if(view==='sky')motion();if(obj&&view==='sky')findSky(obj)}
+function setLoc(l){loc=l;store.set('loc',l);placeMe();if(hud.isOpen('me')){renderMe();if(l&&view==='earth')flyMe()}sky.refresh();$('#ring').hidden=view!=='sky'||!l;renderCtx();if(hud.isOpen('pass'))renderPasses();if(view==='sky')motion();if(obj&&view==='sky')findSky(obj)}
 function locBox(why){const m=el('p',{className:'note'}),a=el('input',{placeholder:'Latitude',inputMode:'text'}),b=el('input',{placeholder:'Longitude',inputMode:'text'});a.setAttribute('aria-label','Latitude');b.setAttribute('aria-label','Longitude');
  return el('div',{},el('p',{textContent:why}),el('div',{className:'btns'},btn('Use my location',()=>{m.textContent='Finding you';if(!navigator.geolocation)return m.textContent='This browser can\u2019t share a location. Enter it below.';navigator.geolocation.getCurrentPosition(p=>setLoc({lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3)}),()=>m.textContent='Location is blocked. Allow it in your browser\u2019s site settings, or enter it below.',{timeout:15000})},true)),
   el('div',{className:'loc'},a,b,btn('Set',()=>{const x=parseFloat(a.value),y=parseFloat(b.value);if(Math.abs(x)<=90&&Math.abs(y)<=180)setLoc({lat:x,lon:y});else m.textContent='Enter numbers like 40.71 and -74.01.'})),m,el('p',{className:'note',textContent:'It stays on this device.'}))}
@@ -170,13 +178,13 @@ async function renderNasa(){const s=$('#nasa');if(s.childElementCount)return;s.a
  for(const r of ROVERS.filter(r=>r.live)){const p=n.photos?.[r.id];if(p?.length)k.push(el('h3',{textContent:`Newest from ${r.name}`}),el('p',{className:'sub',textContent:`Raw camera photos, Mars day ${p[0].sol.toLocaleString()}`}),el('div',{className:'pics'},...p.map(x=>pic({...x,t:x.cam}))))}
  const q=el('input',{type:'search',placeholder:'Search NASA\u2019s photo library'}),g=el('div',{className:'pics'}),m=el('p',{className:'note'});q.setAttribute('aria-label','Search NASA photos');q.onchange=async()=>{if(!q.value.trim())return;m.textContent='Searching';const p=await photos(q.value.trim());m.textContent=p.length?'':'Nothing found.';g.replaceChildren(...p.map(pic))};k.push(el('h3',{textContent:'Photo library'}),q,m,g);s.replaceChildren(...k)}
 /* windows: choose what is on screen */
-const WIN={ctx:'Controls',sat:'Satellites',pass:'Passes',launch:'Launches',explore:'Explore',nasa:'NASA',screen:'Screen'};
+const WIN={ctx:'Controls',sat:'Satellites',pass:'Passes',launch:'Launches',explore:'Explore',nasa:'NASA',me:'My location',screen:'Screen'};
 hud.add('detail','Details',$('#detail'),{closed:()=>clear()});for(const k in WIN)hud.add(k,WIN[k],$('#'+k));
-$('#tools').append(...Object.entries(WIN).map(([k,t])=>el('button',{id:'t-'+k,textContent:t,onclick:()=>hud.toggle(k)})));$('#t-ctx').hidden=true;
-const LAYERS={clock:['Clock',v=>$('header').hidden=!v],time:['Time speed',v=>$('#time').hidden=!v],names:['Names',v=>$('#tags').style.display=v?'':'none'],orbits:['Orbit lines',v=>{orbits.visible=v;solar.lines=v}],stars:['Stars and Milky Way',v=>showStars(v)],lines:['Constellation lines',v=>sky.lines=v]};
+$('#tools').append(...Object.entries(WIN).map(([k,t])=>el('button',{id:'t-'+k,textContent:t,onclick:()=>{hud.toggle(k);if(k==='me'&&hud.isOpen('me')&&view==='earth')flyMe()}})));$('#t-ctx').hidden=true;
+const LAYERS={me:['My location',v=>{showMe=v;placeMe()}],clock:['Clock',v=>$('header').hidden=!v],time:['Time speed',v=>$('#time').hidden=!v],names:['Names',v=>$('#tags').style.display=v?'':'none'],orbits:['Orbit lines',v=>{orbits.visible=v;solar.lines=v}],stars:['Stars and Milky Way',v=>showStars(v)],lines:['Constellation lines',v=>sky.lines=v]};
 $('#screen').append(el('p',{className:'note',textContent:'Choose what shows. Drag any window by its title, resize it from the corner.'}),...Object.entries(LAYERS).map(([k,[t,f]])=>{const on=!hud.off(k);f(on);return check(t,on,v=>{hud.setOff(k,!v);f(v)})}),el('div',{className:'btns'},btn('Reset layout',()=>hud.reset())));
 solar.big=!hud.off('big');hud.floater($('header'),'clock');hud.floater($('#time'),'time');
-function changed(k,on){for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x));pads.visible=hud.isOpen('launch')||!!launch;if(on){if(k==='pass')renderPasses();if(k==='explore')renderExplore();if(k==='nasa')renderNasa();if(k==='ctx')renderCtx()}}
+function changed(k,on){for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x));pads.visible=hud.isOpen('launch')||!!launch;if(on){if(k==='pass')renderPasses();if(k==='explore')renderExplore();if(k==='nasa')renderNasa();if(k==='me')renderMe();if(k==='ctx')renderCtx()}}
 /* feeds */
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<2?'just now':m<90?m+' min ago':m<2880?Math.round(m/60)+' hours ago':Math.round(m/1440)+' days ago'};
 function feed(){const g=groups.filter(g=>g.on&&g.sats),bad=groups.find(g=>g.fail),f=$('#feed'),saved=g.some(x=>x.from==='saved');if(bad&&!saved)return f.textContent=`Couldn’t load ${bad.name}. Tap it to try again.`;if(!g.length)return f.textContent=groups.some(x=>x.busy)?'Loading orbits':'Pick a group to show';
@@ -194,15 +202,16 @@ function drawEarth(t,d){if(Math.abs(t-stamp)>(speed>1?3e4:2e3))step(t);satU.dt.v
  ctl.update();scene.updateMatrixWorld();cam.updateMatrixWorld();if(cam.position.length()>20&&!fly)return toSpace();
  const o=[],i=shown.findIndex(s=>s.id===ISS),j=sel?shown.indexOf(sel):-1;if(j>=0&&sel.id!==ISS)o.push({t:sel.name,p:screen(at3(j))});if(i>=0&&ok[i])o.push({t:'ISS',p:screen(at3(i)),k:'hot'});
  if(launch&&launch.lat!=null)o.unshift({t:launch.pad==='Unknown Pad'?launch.loc.split(',')[0]:launch.pad||launch.loc,p:screen(earth.localToWorld(ground(launch.lat,launch.lon)))});
+ if(me.visible)o.unshift({t:'You',p:screen(earth.localToWorld(ground(loc.lat,loc.lon,1.006))),k:'me'});
  labels($('#tags'),o);R.render(scene,cam)}
 function drawSky(d){const s=sky.frame(loc,d,speed),a=$('#aim');if(!s)return a.hidden=true;const g=s.guide,b=s.best;a.hidden=!g&&!b;$('#facing').textContent=`${dir(s.view.az)}, ${Math.round(s.view.el)}° ${s.view.el<0?'below':'up'}`.replace('-','');
  if(g&&!g.on){a.replaceChildren(g.turn==null?'':el('i',{style:`transform:rotate(${-g.turn}rad)`}),g.name,el('small',{textContent:g.el<0?'Below the horizon right now':g.turn==null?'On screen':'Follow the arrow'}))}
  else if(b){const n=b.o.id===ISS?'International Space Station':b.o.name;if(a.dataset.n!==n||g){a.dataset.n=n;a.replaceChildren(n,el('small',{textContent:b.sat?'Satellite':b.o.kind}))}return}a.dataset.n=''}
-let sec=0;function frame(pt){requestAnimationFrame(frame);if($('#no3d')&&pt-sec<1000)return;const t=now(),d=new Date(t);
+let sec=0,meAt=0;function frame(pt){requestAnimationFrame(frame);if($('#no3d')&&pt-sec<1000)return;const t=now(),d=new Date(t);
  if(!$('#no3d')){if(view==='earth')drawEarth(t,d);else if(view==='space')solar.frame(d,obj?.id);else drawSky(d)}
  if(pt-sec>(speed>1?200:1000)){sec=pt;$('#clock').textContent=view==='space'&&speed>1?d.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}):d.toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'})+(shifted?' (preview)':'');
   const set=o=>{for(const[k,v]of Object.entries(o)){const e=$('#d-'+k.toLowerCase().replace(/\W/g,''));if(e&&e.textContent!==v)e.textContent=v}};
-  if(sel){const x=telemetry(sel,d);if(x)set({...live(x),'In your sky':loc?inSky(where2(sel)):''})}if(obj)set(objLive(obj));
+  if(loc&&hud.isOpen('me')&&pt-meAt>1e4){meAt=pt;renderMe()}if(sel){const x=telemetry(sel,d);if(x)set({...live(x),'In your sky':loc?inSky(where2(sel)):''})}if(obj)set(objLive(obj));
   launches.forEach(l=>{if(l.t){const c=count(l);if(l.t.textContent!==c)l.t.textContent=c}});if(launch&&$('#cd'))$('#cd').textContent=count(launch)}}
 /* start: open on the ISS */
 cam.position.set(0,2,wide()?4.6:7.4);chips();hud.start({layout(){resize();for(const x in WIN)$('#t-'+x).setAttribute('aria-pressed',hud.isOpen(x))},changed});timeUI();resize();requestAnimationFrame(frame);
